@@ -19,6 +19,8 @@ Cargo.lock
 ubuntu24default.tar.xz
 /tools/wasm-sample/node_modules
 /desktop/node_modules
+/qube-apps/tui/node_modules/
+/qube-apps/tui/dist/
 /docs/_site
 /docs/.jekyll-cache
 scripts/ubuntu-24.04-server-cloudimg-amd64-root.tar.xz

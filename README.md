@@ -6,7 +6,7 @@
 
 <em>A lightweight Linux container runtime and container manager written in Go.</em>
 
-<img src="./images/image.png" alt="Qube screenshot">
+<img src="./images/qube-terminal.png" alt="Qube terminal CLI showing the command prompt and local container status">
 
 <a href="https://github.com/Voyrox/Qube/graphs/contributors"><img src="https://img.shields.io/github/contributors/Voyrox/Qube" alt="GitHub contributors"></a>
 <a href="https://github.com/Voyrox/Qube/actions"><img src="https://github.com/Voyrox/Qube/actions/workflows/go.yml/badge.svg?branch=main" alt="GitHub CI"></a>
@@ -43,6 +43,7 @@ Qube can be used from:
   - [Quick Start](#quick-start)
   - [Build Commands](#build-commands)
   - [CLI Usage](#cli-usage)
+    - [Interactive terminal CLI](#interactive-terminal-cli)
     - [Run a container](#run-a-container)
     - [Container lifecycle commands](#container-lifecycle-commands)
   - [Configuration](#configuration)
@@ -213,6 +214,27 @@ sudo qube stop <container_name>
 | `make release` | Cross-compile Linux AMD64 and ARM64 binaries into `bin/` |
 
 ## CLI Usage
+
+### Interactive terminal CLI
+
+Qube's [Ink](https://github.com/vadimdemedes/ink) CLI adds an interactive prompt and styled command output. Install the native runtime with `make install` first, then install the frontend into your user-local bin directory with Node.js 22 or later:
+
+```bash
+npm ci --prefix qube-apps/tui
+npm run build --prefix qube-apps/tui
+npm install --global --prefix "$HOME/.local" ./qube-apps/tui
+export PATH="$HOME/.local/bin:$PATH"
+
+qube                   # Open the interactive prompt
+qube list              # Show the styled container list
+qube info qube-hub      # Inspect a container by name
+```
+
+`qube` opens a full-terminal view that follows terminal resizes. Type Qube commands at the prompt, or press **Tab** for the command reference. Use **↑/↓** to select a container, **Enter** to inspect it, **Ctrl+R** to refresh, and **Esc** to go back or exit. Commands run directly from your shell stay in the normal terminal; commands like `run` and `eval` keep their native terminal input and streaming output even when launched from the TUI.
+
+The frontend uses `/usr/local/bin/qube` as its native backend. Set `QUBE_BIN` to the native binary's path when using a different install. The native runtime handles permissions as usual. Piped commands, `--json`, and `--no-color` keep the native output.
+
+<img src="./images/qube-inspect.png" alt="Styled output from qube info showing a running container's image, ports, command, and volume">
 
 ### Run a container
 
