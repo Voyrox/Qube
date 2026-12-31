@@ -22,7 +22,7 @@ stringData:
   ADDR: ":32003"
   DEBUG: "false"
   SCYLLA_HOSTS: "192.168.1.156"
-  SCYLLA_LOCAL_DC: "Australia"
+  SCYLLA_LOCAL_DC: "australia"
   SCYLLA_KEYSPACE: "qube_hub"
   SCYLLA_USERNAME: "ewen"
   SCYLLA_PASSWORD: "Tensor$35a"
