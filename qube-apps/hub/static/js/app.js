@@ -186,11 +186,24 @@ async function handleUpload(e) {
         console.warn('Duplicate check failed:', err);
     }
 
+    let uploadId = null;
+    try {
+        uploadId = await ChunkedUpload.send(file, token, percent => {
+            submitBtn.textContent = `Uploading... ${percent}%`;
+        });
+    } catch (error) {
+        console.error('Upload error:', error);
+        showNotification(error.message || 'Upload failed', 'error');
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalBtnText;
+        return;
+    }
+
     const formData = new FormData();
     formData.append('name', name);
     formData.append('tag', tag);
     formData.append('description', description);
-    formData.append('file', file);
+    formData.append('upload_id', uploadId);
     if (logo) formData.append('logo', logo);
     formData.append('is_public', isPublic);
 
@@ -212,6 +225,7 @@ async function handleUpload(e) {
             const errorMsg = data.error || 'Upload failed';
             console.error('Upload failed:', errorMsg);
             showNotification(errorMsg, 'error');
+            ChunkedUpload.cancel(uploadId, token);
         }
     } catch (error) {
         console.error('Upload error:', error);

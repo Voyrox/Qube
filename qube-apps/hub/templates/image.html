@@ -226,6 +226,7 @@
     </section>
   </div>
 
+  <script src="/static/js/chunked-upload.js"></script>
   <script src="/static/js/app.js"></script>
   <script>
     (function () {
@@ -418,6 +419,23 @@
             const logo = document.getElementById('inlineEditLogo').files[0];
             const newVersionFile = document.getElementById('newVersionFile')?.files[0];
 
+            let uploadId = null;
+            if (createNew && newVersionFile) {
+              const saveBtnText = saveBtn.textContent;
+              saveBtn.disabled = true;
+              try {
+                uploadId = await ChunkedUpload.send(newVersionFile, token, percent => {
+                  saveBtn.textContent = `Uploading... ${percent}%`;
+                });
+              } catch (e) {
+                alert(e.message || 'Upload failed');
+                return;
+              } finally {
+                saveBtn.disabled = false;
+                saveBtn.textContent = saveBtnText;
+              }
+            }
+
             const fd = new FormData();
             if (description != null) fd.append('description', description);
             if (category) fd.append('category', category);
@@ -426,7 +444,7 @@
             if (createNew && newVersionTag) {
               fd.append('new_tag', newVersionTag);
               fd.append('create_version', 'true');
-              if (newVersionFile) fd.append('file', newVersionFile);
+              if (uploadId) fd.append('upload_id', uploadId);
             }
             if (logo) fd.append('logo', logo);
             const url = '/api/images/by-name/{{ .image.Name }}/{{ .image.Tag }}';
@@ -437,6 +455,7 @@
                 const nextTag = createNew ? newVersionTag : (data && data.image && data.image.tag) || '{{ .image.Tag }}';
                 window.location.href = '/hub/images/{{ .image.Name }}/' + encodeURIComponent(nextTag);
               } else {
+                if (uploadId) ChunkedUpload.cancel(uploadId, token);
                 alert((data && data.error) || 'Failed to update image');
               }
             } catch (e) {

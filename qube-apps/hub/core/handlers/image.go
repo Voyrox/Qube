@@ -18,6 +18,7 @@ import (
 	"github.com/Voyrox/Qube/hub/core/database"
 	"github.com/Voyrox/Qube/hub/core/middleware"
 	"github.com/Voyrox/Qube/hub/core/models"
+	"github.com/Voyrox/Qube/hub/core/uploads"
 	"github.com/gin-gonic/gin"
 	"github.com/gocql/gocql"
 	"github.com/microcosm-cc/bluemonday"
@@ -30,10 +31,11 @@ type ImageHandler struct {
 	db         *database.ScyllaDB
 	cfg        *config.Config
 	imageCache *cache.ImageCache
+	uploads    *uploads.Store
 }
 
-func NewImageHandler(db *database.ScyllaDB, cfg *config.Config, imageCache *cache.ImageCache) *ImageHandler {
-	return &ImageHandler{db: db, cfg: cfg, imageCache: imageCache}
+func NewImageHandler(db *database.ScyllaDB, cfg *config.Config, imageCache *cache.ImageCache, uploadStore *uploads.Store) *ImageHandler {
+	return &ImageHandler{db: db, cfg: cfg, imageCache: imageCache, uploads: uploadStore}
 }
 
 func (h *ImageHandler) Upload(c *gin.Context) {
@@ -64,6 +66,11 @@ func (h *ImageHandler) Upload(c *gin.Context) {
 		}
 	}
 
+	if !safeInFilename(req.Name) || !safeInFilename(req.Tag) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Name and tag cannot contain slashes"})
+		return
+	}
+
 	{
 		var existing models.Image
 		if err := h.db.Session().Query(
@@ -75,18 +82,17 @@ func (h *ImageHandler) Upload(c *gin.Context) {
 		}
 	}
 
-	file, err := c.FormFile("file")
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "File is required"})
+	file := h.requestImageFile(c, userID, "File is required")
+	if file == nil {
 		return
 	}
 
-	if file.Size > h.cfg.MaxUploadSize {
+	if file.size > h.cfg.MaxUploadSize {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "File too large"})
 		return
 	}
 
-	if !strings.HasSuffix(file.Filename, ".tar.gz") {
+	if !strings.HasSuffix(file.name, ".tar.gz") {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Only .tar.gz files are allowed"})
 		return
 	}
@@ -100,7 +106,7 @@ func (h *ImageHandler) Upload(c *gin.Context) {
 		return
 	}
 
-	if err := c.SaveUploadedFile(file, filePath); err != nil {
+	if err := file.save(filePath); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save file"})
 		return
 	}
@@ -126,7 +132,7 @@ func (h *ImageHandler) Upload(c *gin.Context) {
 		OwnerID:     userID,
 		Description: req.Description,
 		Digest:      digest,
-		Size:        file.Size,
+		Size:        file.size,
 		Downloads:   0,
 		Pulls:       0,
 		Stars:       0,
@@ -939,6 +945,11 @@ func (h *ImageHandler) UpdateImage(c *gin.Context) {
 		_ = c.ShouldBindJSON(&req)
 	}
 
+	if !safeInFilename(req.NewTag) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Tag cannot contain slashes"})
+		return
+	}
+
 	// Handle creating a new version (separate image record)
 	if req.CreateVersion == "true" && req.NewTag != "" {
 		// Check if version already exists
@@ -952,13 +963,17 @@ func (h *ImageHandler) UpdateImage(c *gin.Context) {
 		}
 
 		// Get the uploaded file for the new version
-		newFile, err := c.FormFile("file")
-		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "File is required for new version"})
+		newFile := h.requestImageFile(c, userID, "File is required for new version")
+		if newFile == nil {
 			return
 		}
 
-		if !strings.HasSuffix(newFile.Filename, ".tar") {
+		if newFile.size > h.cfg.MaxUploadSize {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "File too large"})
+			return
+		}
+
+		if !strings.HasSuffix(newFile.name, ".tar") {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Only .tar files are allowed"})
 			return
 		}
@@ -975,7 +990,7 @@ func (h *ImageHandler) UpdateImage(c *gin.Context) {
 			return
 		}
 
-		if err := c.SaveUploadedFile(newFile, newFilePath); err != nil {
+		if err := newFile.save(newFilePath); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save file"})
 			return
 		}

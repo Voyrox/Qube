@@ -9,6 +9,7 @@ import (
 	"github.com/Voyrox/Qube/hub/core/database"
 	"github.com/Voyrox/Qube/hub/core/handlers"
 	"github.com/Voyrox/Qube/hub/core/middleware"
+	"github.com/Voyrox/Qube/hub/core/uploads"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 )
@@ -38,7 +39,11 @@ func Setup(db *database.ScyllaDB, cfg *config.Config, cacheManager *cache.CacheM
 	r.LoadHTMLGlob("templates/*")
 
 	authHandler := handlers.NewAuthHandler(db, cfg, cacheManager.Users)
-	imageHandler := handlers.NewImageHandler(db, cfg, cacheManager.Images)
+	// Kept inside the storage path so finishing an upload is a rename.
+	uploadStore := uploads.NewStore(filepath.Join(cfg.StoragePath, ".uploads"), cfg.MaxUploadSize, uploads.DefaultChunkSize)
+	uploadStore.Sweep()
+	uploadHandler := handlers.NewUploadHandler(uploadStore)
+	imageHandler := handlers.NewImageHandler(db, cfg, cacheManager.Images, uploadStore)
 	reportHandler := handlers.NewReportHandler(db, cfg)
 	statsHandler := handlers.NewStatsHandler(db, cfg, cacheManager.General)
 
@@ -123,6 +128,10 @@ func Setup(db *database.ScyllaDB, cfg *config.Config, cacheManager *cache.CacheM
 		protected.Use(middleware.AuthMiddlewareWithDB(cfg, db))
 		{
 			protected.GET("/auth/profile", authHandler.GetProfile)
+
+			protected.POST("/uploads", uploadHandler.Create)
+			protected.PUT("/uploads/:id/chunks/:index", uploadHandler.PutChunk)
+			protected.DELETE("/uploads/:id", uploadHandler.Cancel)
 
 			protected.POST("/images/upload", imageHandler.Upload)
 			protected.GET("/images/my", imageHandler.GetMyImages)
